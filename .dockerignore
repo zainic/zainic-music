@@ -1,0 +1,7 @@
+.git
+.env
+storage
+secrets
+node_modules
+*.json
+!package.json
