@@ -1,0 +1,5 @@
+# Copy to .dev.vars for local Wrangler testing; never commit the real file.
+APP_PASSWORD=change-this-local-password
+# For actual Drive mode, add a single-line JSON service account key:
+# GOOGLE_SERVICE_ACCOUNT_JSON='{"client_email":"...","private_key":"..."}'
+# Optional instead: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN
