@@ -1,0 +1,16 @@
+services:
+  zainic-music:
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      DATA_DIR: /app/storage
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/drive.json
+    volumes:
+      - zainic_data:/app/storage
+      - ./secrets:/run/secrets:ro
+    restart: unless-stopped
+volumes:
+  zainic_data:
