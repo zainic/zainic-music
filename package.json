@@ -1,1 +1,20 @@
-{"name":"zainic-music","version":"1.1.0","private":true,"type":"module","engines":{"node":">=22.13"},"scripts":{"start":"node src/server.js","test":"node --test"}}
+{
+  "name": "zainic-music",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "db:remote": "wrangler d1 migrations apply DB --remote"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}
