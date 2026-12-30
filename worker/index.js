@@ -1,5 +1,5 @@
 import {DriveClient,validId} from './drive.js';
-import {parseLyrics} from '../src/lyrics.js';
+import {readDriveLyrics} from '../src/lyrics.js';
 import {getFolders,startScan,scanStep,stmt,first,all,run} from './sync.js';
 
 const enc=new TextEncoder();
@@ -64,7 +64,8 @@ export function createWorker({driveFactory=env=>new DriveClient(env)}={}) {
       if(p==='/api/library'&&m==='GET'){
         const after=url.searchParams.get('cursor')||'';
         if(after&&!validId(after))throw fail('Invalid library cursor');
-        const rows=await all(db,`SELECT t.*, EXISTS(SELECT 1 FROM lyrics l WHERE l.track_id=t.id) AS hasLyrics,
+        const rows=await all(db,`SELECT t.*, CASE WHEN t.folder='demo' THEN EXISTS(SELECT 1 FROM lyrics l WHERE l.track_id=t.id)
+          ELSE EXISTS(SELECT 1 FROM drive_lyrics l WHERE l.track_id=t.id) END AS hasLyrics,
           EXISTS(SELECT 1 FROM favorites f WHERE f.track_id=t.id) AS favorite FROM tracks t
           WHERE t.available=1 AND ${trackFilter(demo)} AND t.id>? ORDER BY t.id LIMIT ?`,after,PAGE+1);
         const more=rows.length>PAGE,tracks=rows.slice(0,PAGE);
@@ -91,16 +92,15 @@ export function createWorker({driveFactory=env=>new DriveClient(env)}={}) {
       }
       const lyric=p.match(/^\/api\/lyrics\/([^/]+)$/);
       if(lyric){
-        const id=(await lookup(db,decodeURIComponent(lyric[1]),demo)).id;
-        if(m==='GET')return json(JSON.parse((await first(db,'SELECT body FROM lyrics WHERE track_id=?',id))?.body||'[]'));
-        if(m==='PUT'){
-          const b=await readJSON(request);if(typeof b.text!=='string')throw fail('Expected lyrics text');
-          if(enc.encode(b.text).byteLength>256*1024)throw fail('Lyrics file exceeds 256 KiB',413);
-          let lines;try{lines=parseLyrics(b.text,b.format)}catch(e){throw fail(e.message)}
-          await run(db,'INSERT INTO lyrics(track_id,body) VALUES(?,?) ON CONFLICT(track_id) DO UPDATE SET body=excluded.body',id,JSON.stringify(lines));
-          return json(lines);
-        }
-        if(m==='DELETE'){await readJSON(request);await run(db,'DELETE FROM lyrics WHERE track_id=?',id);return json({ok:true})}
+        if(m!=='GET')throw fail('Lyrics are managed in Google Drive',405);
+        const t=await lookup(db,decodeURIComponent(lyric[1]),demo);
+        if(demo)return json(JSON.parse((await first(db,'SELECT body FROM lyrics WHERE track_id=?',t.id))?.body||'[]'));
+        const sidecar=await first(db,'SELECT file_id,format FROM drive_lyrics WHERE track_id=?',t.id);
+        if(!sidecar)return json([]);
+        try{
+          const response=await driveFactory(env).download(sidecar.file_id,request.signal);
+          return json(await readDriveLyrics(response,sidecar.format));
+        }catch(e){throw fail(e.status?e.message:'Unable to load lyrics from Google Drive. Refresh the library and try again.',e.status||502)}
       }
       if(p==='/api/favorites'&&m==='POST'){
         const b=await readJSON(request),id=(await lookup(db,b.id,demo)).id;

@@ -1,4 +1,5 @@
 export function parseLyrics(text, format='json') {
+  text=text.replace(/^\uFEFF/,'');
   function stamp(s) {
     s=String(s).trim();
     if(!/^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(s)) throw Error(`Invalid timestamp: ${s}`);
@@ -26,4 +27,31 @@ export function parseLyrics(text, format='json') {
   const rows=new Map();
   for(const [s,line] of pairs){if(typeof line!=='string'||line.length>4000) throw Error('Each lyric must be a string of up to 4000 characters');rows.set(stamp(s),line)}
   return [...rows].sort((a,b)=>a[0]-b[0]).map(([time,text])=>({time,text}));
+}
+
+// Read only the small sidecar file when its song is selected. Do not store the
+// text in D1 or expose upstream credentials/URLs. Handle bad files separately
+// from audio playback; the song still plays.
+export async function readDriveLyrics(response,format) {
+  const limit=256*1024;
+  const fail=(message,status)=>Object.assign(Error(message),{status});
+  if(!response?.body)throw fail('Lyric file is empty',422);
+  if(Number(response.headers.get('Content-Length'))>limit){
+    await response.body.cancel().catch(()=>{});
+    throw fail('Lyric file exceeds 256 KiB',413);
+  }
+  const reader=response.body.getReader(),decoder=new TextDecoder();
+  let bytes=0,text='';
+  try{
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      bytes+=value.byteLength;
+      if(bytes>limit){await reader.cancel().catch(()=>{});throw fail('Lyric file exceeds 256 KiB',413)}
+      text+=decoder.decode(value,{stream:true});
+    }
+    text+=decoder.decode();
+  }finally{reader.releaseLock()}
+  try{return parseLyrics(text,format==='json'?'json':'txt')}
+  catch{throw fail('Invalid lyric file. Check its timestamp format and JSON commas, then reload lyrics.',422)}
 }
