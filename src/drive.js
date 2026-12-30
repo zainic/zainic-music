@@ -1,8 +1,8 @@
 import {readFile} from 'node:fs/promises';
 import {createSign} from 'node:crypto';
 import {Readable} from 'node:stream';
+import {classifyDrivePage,matchLyrics,validDriveId} from './drive-files.js';
 const enc=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
-const extMime={mp3:'audio/mpeg',flac:'audio/flac',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',opus:'audio/ogg',webm:'audio/webm'};
 export class DriveSource {
  constructor(env=process.env,fetcher=fetch){this.env=env;this.fetch=fetcher;this.token=null;this.pending=null;}
  async accessToken(){
@@ -21,10 +21,24 @@ export class DriveSource {
   for(let attempt=0;attempt<2;attempt++) {const r=await this.fetch(url,{headers:{Authorization:'Bearer '+await this.accessToken()},signal:signal??AbortSignal.timeout(60000)});if(r.status===401&&attempt===0){this.token=null;await r.body?.cancel();continue}if(!r.ok){await r.body?.cancel();throw Error(`Google Drive request failed (${r.status})`)}return r}
  }
  async list(folderIds){
-  const result=new Map(),seen=new Set(),folders=[...folderIds];
-  while(folders.length){const folder=folders.shift();if(seen.has(folder))continue;seen.add(folder);if(!/^[\w-]+$/.test(folder))throw Error('Invalid Google Drive folder ID');let pageToken;
-   do{const r=await this.request('files',{q:`'${folder}' in parents and trashed = false`,fields:'nextPageToken,files(id,name,mimeType,size,modifiedTime)',pageSize:1000,pageToken,supportsAllDrives:'true',includeItemsFromAllDrives:'true'});const data=await r.json();for(const f of data.files??[]){if(f.mimeType==='application/vnd.google-apps.folder'){folders.push(f.id);continue}const ext=f.name.split('.').pop().toLowerCase();if(!f.mimeType.startsWith('audio/')&&!extMime[ext])continue;const name=f.name.replace(/\.[^.]+$/,'');const i=name.indexOf(' - ');result.set(f.id,{id:f.id,title:i<0?name:name.slice(i+3),artist:i<0?'Unknown artist':name.slice(0,i),mime:extMime[ext]||f.mimeType,size:Number(f.size)||null,folder,modified:f.modifiedTime})}pageToken=data.nextPageToken}while(pageToken)
-  }return [...result.values()];
+  const result=new Map(),lyrics=new Map(),seen=new Set(),folders=[...folderIds];
+  while(folders.length){
+   const folder=folders.shift();if(seen.has(folder))continue;seen.add(folder);
+   if(!validDriveId(folder))throw Error('Invalid Google Drive folder ID');let pageToken;
+   do{
+    const r=await this.request('files',{q:`'${folder}' in parents and trashed = false`,fields:'nextPageToken,files(id,name,mimeType,size,modifiedTime)',pageSize:1000,pageToken,supportsAllDrives:'true',includeItemsFromAllDrives:'true'});
+    const data=await r.json(),page=classifyDrivePage(data.files,folder);
+    folders.push(...page.folders);
+    for(const track of page.tracks)result.set(track.id,track);
+    for(const lyric of page.lyricFiles)lyrics.set(lyric.id,lyric);
+    pageToken=data.nextPageToken;
+   }while(pageToken);
+  }
+  return matchLyrics([...result.values()],[...lyrics.values()]);
+ }
+ async downloadLyrics(id,signal){
+  if(!validDriveId(id))throw Error('Invalid lyric file ID');
+  return this.request('files/'+encodeURIComponent(id),{alt:'media',supportsAllDrives:'true'},signal);
  }
  async download(id,signal){const r=await this.request('files/'+encodeURIComponent(id),{alt:'media',supportsAllDrives:'true'},signal);return Readable.fromWeb(r.body)}
 }

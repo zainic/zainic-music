@@ -1,10 +1,10 @@
 // Google Drive REST client for the Workers Web APIs. No Node filesystem access.
+import {classifyDrivePage,validDriveId} from "../src/drive-files.js";
 const encoder = new TextEncoder();
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const API = 'https://www.googleapis.com/drive/v3/';
-const MIME = {mp3:'audio/mpeg',flac:'audio/flac',wav:'audio/wav',m4a:'audio/mp4',aac:'audio/aac',ogg:'audio/ogg',opus:'audio/ogg',webm:'audio/webm'};
 const tokenCache = new Map();
-export const validId = v => typeof v === 'string' && /^[\w-]{1,256}$/.test(v);
+export const validId = validDriveId;
 const base64url = bytes => {
   let s=''; for (const b of bytes) s+=String.fromCharCode(b);
   return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -70,18 +70,8 @@ export class DriveClient {
       fields:'nextPageToken,files(id,name,mimeType,size,modifiedTime)',pageSize:50,pageToken,
       supportsAllDrives:true,includeItemsFromAllDrives:true
     },signal);
-    const data=await r.json(), tracks=[],folders=[];
-    for(const f of data.files||[]) {
-      if(!validId(f.id)||typeof f.name!=='string')continue;
-      if(f.mimeType==='application/vnd.google-apps.folder'){folders.push(f.id);continue}
-      const ext=f.name.split('.').pop().toLowerCase();
-      const mime=MIME[ext]||(/^audio\/[a-z0-9.+-]+$/i.test(f.mimeType||'')?f.mimeType:null);
-      if(!mime)continue;
-      const name=f.name.replace(/\.[^.]+$/,''),i=name.indexOf(' - ');
-      const size=Number(f.size);
-      tracks.push({id:f.id,title:(i<0?name:name.slice(i+3)).slice(0,500),artist:(i<0?'Unknown artist':name.slice(0,i)).slice(0,500),mime,size:Number.isSafeInteger(size)&&size>0?size:null,folder,modified:f.modifiedTime||null});
-    }
-    return {tracks,folders,pageToken:data.nextPageToken||null};
+    const data=await r.json();
+    return {...classifyDrivePage(data.files,folder),pageToken:data.nextPageToken||null};
   }
   async download(id,signal){
     if(!validId(id))throw Error('Invalid track ID');

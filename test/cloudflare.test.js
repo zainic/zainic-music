@@ -11,7 +11,7 @@ import {DemoSource} from '../src/drive.js';
 // Separately, README documents the Wrangler/workerd smoke test.
 function adapter(){
  const raw=new DatabaseSync(':memory:');raw.exec('PRAGMA foreign_keys=ON');
- raw.exec(migration);
+ raw.exec(migration);raw.exec(lyricMigration);
  function query(sql,parameters=[]){
   const q=raw.prepare(sql);
   const execute=()=>{if(q.columns().length)return {results:q.all(...parameters),meta:{changes:0},success:true};const r=q.run(...parameters);return {results:[],meta:{changes:Number(r.changes),last_row_id:Number(r.lastInsertRowid)},success:true}};
@@ -20,6 +20,7 @@ function adapter(){
  return {raw,prepare:sql=>query(sql),batch:async statements=>{raw.exec('BEGIN');try{const results=statements.map(s=>s.execute());raw.exec('COMMIT');return results}catch(e){raw.exec('ROLLBACK');throw e}}};
 }
 const migration=await readFile(new URL('../migrations/0001_initial.sql',import.meta.url),'utf8');
+const lyricMigration=await readFile(new URL('../migrations/0002_drive_lyrics.sql',import.meta.url),'utf8');
 const auth='Basic '+Buffer.from('zainic:private-test').toString('base64');
 function setup({demo=true,drive}={}){
  const DB=adapter(),env={DB,DEMO_MODE:String(demo),APP_USER:'zainic',APP_PASSWORD:'private-test',ASSETS:{fetch:async()=>new Response('<html>player</html>',{headers:{'Content-Type':'text/html'}})}};
@@ -46,7 +47,7 @@ test('D1 demo library, lyrics, favorites, playlists, order, removal, and demo en
  try{
   const library=await call('library');assert.equal(library.tracks.length,4);assert.equal(library.clientDemo,true);
   assert.equal((await call('lyrics/midnight')).length,6);
-  const lines=await call('lyrics/midnight','PUT',{text:'{"0":"First","00:05.25":"Next"}',format:'json'});assert.equal(lines[1].time,5.25);
+  await call('lyrics/midnight','PUT',{text:'{}',format:'json'},405);
   await call('favorites','POST',{id:'midnight',favorite:true});assert.equal((await call('library')).tracks.find(t=>t.id==='midnight').favorite,1);
   const playlist=await call('playlists','POST',{name:'Test list'},201);
   await call('playlists/'+playlist.id,'PUT',{tracks:['rain','midnight','rain','horizon']});
@@ -59,7 +60,7 @@ test('D1 demo library, lyrics, favorites, playlists, order, removal, and demo en
   assert.equal(DB.raw.prepare('SELECT COUNT(*) AS n FROM playlist_tracks').get().n,0);
  }finally{DB.raw.close()}
 });
-test('Drive sync paginates, traverses nested folders, publishes atomically and keeps lyrics',async()=>{
+test('Drive sync paginates, traverses nested folders, publishes atomically and ignores old manually uploaded lyrics',async()=>{
  const drive={listPage:async(folder,page)=>folder==='root'&&!page?{tracks:[track('a')],folders:['child'],pageToken:'p2'}:folder==='root'?{tracks:[track('b')],folders:[],pageToken:null}:{tracks:[track('c','child')],folders:[],pageToken:null}};
  const {DB,call}=setup({demo:false,drive});
  try{
@@ -74,7 +75,8 @@ test('Drive sync paginates, traverses nested folders, publishes atomically and k
   d=await call('admin/sync','POST',{runId:d.runId,step:d.step});assert.equal(d.done,false);
   d=await call('admin/sync','POST',{runId:d.runId,step:d.step});assert.deepEqual(d,{done:true,count:3});
   assert.deepEqual((await call('library')).tracks.map(t=>t.id),['a','b','c']);
-  assert.equal((await call('lyrics/a'))[0].text,'Keep me');
+  assert.deepEqual(await call('lyrics/a'),[]);
+  assert.equal(DB.raw.prepare('SELECT body FROM lyrics WHERE track_id=?').get('a').body,'[{"time":0,"text":"Keep me"}]');
   assert.deepEqual((await call('admin')).folders,['root']);
   assert.equal(DB.raw.prepare('SELECT available FROM tracks WHERE id=?').get('old').available,0);
   assert.equal(DB.raw.prepare('SELECT COUNT(*) AS n FROM sync_tracks').get().n,0);
@@ -141,4 +143,78 @@ test('browser demo is the same local WAV as v1.1, with no server request',async(
  const r=await demoAudioResponse('midnight');const bytes=Buffer.from(await r.arrayBuffer());
  const chunks=[];for await(const c of await new DemoSource().download('midnight'))chunks.push(c);
  assert.equal(bytes.length,3528044);assert.equal(bytes.subarray(0,4).toString(),'RIFF');assert.deepEqual(bytes,Buffer.concat(chunks));
+});
+
+test('Drive sidecars match across pages in the same folder, with fresh lyrics and no manual upload',async()=>{
+ const {classifyDrivePage}=await import('../src/drive-files.js');
+ const file=(id,name,modifiedTime='2026-01-01T00:00:00Z')=>({id,name,mimeType:'application/octet-stream',size:'8',modifiedTime});
+ let removed=false,invalid=false,oversized=false;
+ let downloads=[];
+ const drive={
+  listPage:async(folder,page)=>{
+   let files;
+   if(folder==='root'&&!page)files=[file('song','The Weeknd — Gone.MP3'),file('other','C418 — Sweden.m4a'),file('plain','No lyrics.mp3'),{id:'child',name:'Nested',mimeType:'application/vnd.google-apps.folder'}];
+   else if(folder==='root')files=[file('older','The Weeknd — Gone.json'),file('txt','The Weeknd — Gone.txt'),...(removed?[]:[file('newer','the weeknd  —  gone.JSON','2026-02-01T00:00:00Z')]),file('sweden','C418 — Sweden.txt'),file('unmatched','No corresponding audio.json')];
+   else files=[file('wrong','No lyrics.json'),file('childSong','Alan Walker — Alone.m4a'),file('childLyrics','Alan Walker — Alone.lrc')];
+   if(removed&&folder==='root'&&page)files=files.filter(f=>!['older','txt'].includes(f.id));
+   return {...classifyDrivePage(files,folder),pageToken:folder==='root'&&!page?'p2':null};
+  },
+  download:async id=>{
+   downloads.push(id);
+   if(id==='newer')return new Response(oversized?'x'.repeat(256*1024+1):invalid?'invalid json':'{"00:03.500":"Second","0":"First"}');
+   if(id==='sweden')return new Response('[00:01.5] Sidecar text');
+   if(id==='childLyrics')return new Response('[00:00] Nested lyrics');
+   if(id==='other')return new Response(new Uint8Array([0,1,2,3]));
+   throw Error('Unexpected media ID: '+id);
+  }
+ };
+ const {DB,call,request}=setup({demo:false,drive});
+ const refresh=async()=>{
+  let d=await call('admin/sync','POST',{folders:['root']});
+  while(!d.done)d=await call('admin/sync','POST',{runId:d.runId,step:d.step});
+  return d;
+ };
+ try{
+  assert.deepEqual(await refresh(),{done:true,count:4});
+  assert.deepEqual(downloads,[]); // indexing never downloads song or lyric contents
+  const library=await call('library'),byId=Object.fromEntries(library.tracks.map(t=>[t.id,t]));
+  assert.equal(byId.song.title,'Gone');assert.equal(byId.song.artist,'The Weeknd');
+  assert.equal(byId.song.mime,'audio/mpeg');assert.equal(byId.other.mime,'audio/mp4');
+  assert.equal(byId.song.hasLyrics,1);assert.equal(byId.other.hasLyrics,1);
+  assert.equal(byId.plain.hasLyrics,0);assert.equal(byId.childSong.hasLyrics,1);
+  assert.deepEqual(await call('lyrics/song'),[{time:0,text:'First'},{time:3.5,text:'Second'}]);
+  assert.deepEqual(await call('lyrics/other'),[{time:1.5,text:'Sidecar text'}]);
+  assert.deepEqual(await call('lyrics/plain'),[]);
+  assert.deepEqual(await call('lyrics/childSong'),[{time:0,text:'Nested lyrics'}]);
+  await call('lyrics/newer','GET',undefined,404); // sidecars cannot be requested as track IDs
+  await call('audio/newer','GET',undefined,404);
+  await call('lyrics/song','PUT',{text:'{}'},405);
+  await call('lyrics/song','DELETE',{},405);
+  assert.deepEqual(downloads,['newer','sweden','childLyrics']);
+  invalid=true;await call('lyrics/song','GET',undefined,422);
+  invalid=false;oversized=true;await call('lyrics/song','GET',undefined,413);
+  // A lyric failure must not block audio.
+  const audio=await request('/api/audio/other');
+  assert.equal(audio.status,200);assert.equal(audio.headers.get('Content-Type'),'audio/mp4');
+  assert.deepEqual([...new Uint8Array(await audio.arrayBuffer())],[0,1,2,3]);
+  await call('favorites','POST',{id:'song',favorite:true});
+  removed=true;await refresh();
+  const after=(await call('library')).tracks.find(t=>t.id==='song');
+  assert.equal(after.hasLyrics,0);assert.equal(after.favorite,1);
+  assert.deepEqual(await call('lyrics/song'),[]);
+  assert.equal(DB.raw.prepare("SELECT COUNT(*) AS n FROM lyrics WHERE track_id='song'").get().n,0);
+  assert.equal(DB.raw.prepare('SELECT COUNT(*) AS n FROM sync_file_names').get().n,0);
+ }finally{DB.raw.close()}
+});
+
+test('v2.1 migration is safe to repeat and retains existing user data',()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec(migration);
+  db.exec("INSERT INTO favorites VALUES('midnight'); INSERT INTO playlists(name) VALUES('My list');");
+  db.exec(lyricMigration);db.exec(lyricMigration);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM favorites').get().n,1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM playlists').get().n,1);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM lyrics').get().n,4);
+ }finally{db.close()}
 });

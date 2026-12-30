@@ -46,7 +46,7 @@ The container listens on port 3000, published to the host loopback only. Only SQ
 
 ## Lyrics
 
-Select a track, click **Import lyrics**, and upload JSON, TXT or LRC. Example `song.json` (valid JSON requires commas between entries):
+Place each song and a matching JSON, TXT or LRC lyric file in the same Google Drive folder, for example `Artist — Title.m4a` and `Artist — Title.json`. Refresh music & lyrics in Settings. The app matches by normalized filename and immediate parent folder and fetches the lyrics when a song is selected. Example JSON (valid JSON requires commas between entries):
 
 ```json
 {
@@ -64,7 +64,7 @@ Or `song.txt` / `song.lrc`:
 [00:12.250] Third line
 ```
 
-Seconds (e.g. `"5.5"`) and `HH:MM:SS.mmm` are also accepted. The parser sorts timestamps, validates input, and retains blank timed lines; duplicate timestamps use the last line. Lyrics are stored in SQLite using the Drive file ID, and can be replaced by importing a new file. The active line follows the actual audio clock; click a line to seek. No external lyrics service is used.
+Seconds (e.g. `"5.5"`) and `HH:MM:SS.mmm` are also accepted. The parser sorts timestamps, validates input, and retains blank timed lines; duplicate timestamps use the last line. Only lyric file IDs and formats are indexed in SQLite; their contents are fetched from Drive. Edit in Drive and use Reload lyrics; rescan after renaming, adding or removing files. Legacy uploaded text remains in SQLite but is ignored in Drive mode. The active line follows the actual audio clock; click a line to seek. No external lyrics service is used.
 
 ## Audio lifecycle (v1.1)
 
@@ -96,8 +96,8 @@ Stop the old instance before replacing its code. Keep your existing `.env`, data
 - Responsive dark mint/violet interface; desktop and mobile layouts.
 - HTML audio playback from browser-local Blob URLs with seeking; real FFT-based Aurora, Spectrum, Waveform and Retro Tunnel modes; fullscreen visualizer and lyrics.
 - Play/pause, seek, volume, mute, previous/next, repeat, shuffle, queue reorder/removal, playlists and liked songs.
-- Search, manual lyrics upload, recursive Drive folder sync, browser-local cache monitoring and stop/clear control.
-- Library metadata, favorites, playlists and lyrics persist; queue/history remain per browser page and reset on reload.
+- Search, automatic Drive lyric matching, recursive Drive folder sync, browser-local cache monitoring and stop/clear control.
+- Library metadata, favorites, playlists and lyric associations persist; queue/history remain per browser page and reset on reload.
 
 ## Project layout
 
@@ -116,6 +116,6 @@ src/lyrics.js     JSON/TXT/LRC lyric validation
 
 This implementation uses dependency-free Node HTTP, browser JavaScript and built-in SQLite instead of the initially proposed Next.js/Express/Prisma stack, because the package registry was unavailable during development. The dark UI remains the same, with browser-local cache status instead of server cache status. It is intended for private self-hosting, not a public multi-tenant streaming service.
 
-Metadata is inferred from `Artist - Title.ext` filenames; embedded tags, album artwork extraction, manual metadata editing, gapless playback, transcoding, a graphical timing-offset editor, per-user accounts and persistent queue state are not included. Supported audio formats depend on browser decoding support (MP3/WAV are typical; FLAC, AAC, Ogg etc. vary). The cache prefetches full files, not partial progressive audio segments. A live Google Drive connection requires your own credentials and has not been verified in this environment; the Drive client is tested against mock responses. The v1.1 cache and relay are covered by automated tests, including a mocked Drive source and actual HTTP transfers. Browser visual and end-to-end playback verification has not yet been completed. Docker and the reverse proxy configuration are provided but were not run here.
+Metadata is inferred from `Artist — Title.ext` filenames (en dash and spaced hyphen also accepted); embedded tags, album artwork extraction, manual metadata editing, gapless playback, transcoding, a graphical timing-offset editor, per-user accounts and persistent queue state are not included. Supported audio formats depend on browser decoding support (MP3 and M4A/AAC are supported by most modern browsers; WAV is also typical; FLAC, AAC, Ogg etc. vary). The cache prefetches full files, not partial progressive audio segments. A live Google Drive connection requires your own credentials and has not been verified in this environment; the Drive client is tested against mock responses. The v1.1 cache and relay are covered by automated tests, including a mocked Drive source and actual HTTP transfers. Browser visual and end-to-end playback verification has not yet been completed. Docker and the reverse proxy configuration are provided but were not run here.
 
 Only use music you have permission to store and stream.

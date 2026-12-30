@@ -1,12 +1,26 @@
-# Deploy Zainic-Music v2.0 to Cloudflare
+# Deploy Zainic-Music v2.1 to Cloudflare
 
 Use Workers with Static Assets and D1, **not a static-only Pages deployment**. Cloudflare recommends Workers for new full-stack apps. The Worker serves the API and relays Google Drive audio; your browser caches the current and next tracks. No R2 bucket, VPS, Docker deployment, paid plan, or permanent audio storage is required for this setup.
 
 The free tier is subject to usage limits; no provider guarantees free hosting forever. Use the Free plan and don't enable paid features if you require a zero-dollar bill. Check the official [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) and [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) for current quotas.
 
+## Browser-only GitHub deployment (recommended if you don't want a terminal)
+
+For an existing v2.0 deployment:
+
+1. Open the existing D1 database in Cloudflare Dashboard → Storage & Databases → D1 SQL Database.
+2. Open its Console and execute the statements in `migrations/0002_drive_lyrics.sql` (one statement at a time if needed). This migration is idempotent and preserves the existing data. For a new database, execute `0001_initial.sql` first, then `0002_drive_lyrics.sql`.
+3. Update your GitHub repository with the v2.1 source. **Keep the existing database UUID, runtime settings and Worker name in `wrangler.jsonc`**. Do not replace your configured values with placeholders from the ZIP.
+4. If your repository is already connected to Workers Builds, commit to the production branch. Check its deployment log.
+5. If not connected yet, go to Workers & Pages → Create application → Connect to GitHub. Select the repo and main branch, name the Worker `zainic-music`, leave the build command empty, use `npx wrangler deploy` as the deploy command, and use the repository root. For an existing Worker, connect GitHub through its Builds settings instead of creating a duplicate.
+6. In the Worker's runtime Settings → Variables and Secrets, ensure that `APP_PASSWORD` and `GOOGLE_SERVICE_ACCOUNT_JSON` are set as secrets. Reuse your current secrets if already configured.
+7. To use real music, set `DEMO_MODE` to `"false"` in GitHub and commit, then use the app's Settings to enter your folder link and refresh music & lyrics.
+
+For a new deployment, create the D1 database first and insert its UUID into `wrangler.jsonc` before connecting GitHub. The ZIP is a source package, not a deployed website. The following CLI steps are optional alternatives.
+
 ## 1. Update your local project
 
-1. Download and extract the v2.0 ZIP.
+1. Download and extract the v2.1 ZIP.
 2. Copy the contents of the extracted **Zainic-Music** folder into your existing GitHub repository working directory (the one containing `package.json`). Overwrite the previous project files.
 3. Preserve your repository's `.git` directory, your personal `.env` and any existing database backups. Do not copy private credentials into the repository. The ZIP contains no Git history, secret files, installed dependencies, or local D1 database.
 4. Install [Node.js](https://nodejs.org/) 24 LTS (minimum 22.19.0). Node is used only to run Wrangler; no Node process runs on Cloudflare.
@@ -19,7 +33,7 @@ npm ci
 npm test
 ```
 
-Expect 18 tests to pass. If the install or Wrangler reports an unsupported Node version, upgrade Node.
+Expect 23 tests to pass. If the install or Wrangler reports an unsupported Node version, upgrade Node.
 
 ## 2. Optional local Cloudflare test
 
@@ -87,7 +101,7 @@ Apply the schema to the **remote** D1 database:
 npm run db:remote
 ```
 
-Confirm the migration when prompted. Check that `0001_initial.sql` is marked successful. This creates all database tables and four demo metadata entries. No audio files are stored.
+Confirm the migration when prompted. Check that both `0001_initial.sql` and `0002_drive_lyrics.sql` are marked successful. This creates all database tables and four demo metadata entries. No audio files are stored.
 
 Optional: if you were using v1.1 and have real saved SQLite data, stop the old instance, back up its storage folder, then see the migration note in section 9 **before** adding data to D1.
 
@@ -124,6 +138,8 @@ Otherwise:
 4. Open that account's **Keys → Add key → Create new key → JSON**, if allowed by your organization's policy. Save the downloaded key in a private location. No broad Google Cloud project Owner role or public Drive sharing is required.
 5. Open the key file locally and identify the service account's `client_email`.
 6. Share your intended music folder(s) with this email as **Viewer**. If you use a Shared Drive, your organization's sharing policies must allow access.
+
+Place each audio track and its same-name JSON, TXT or LRC in the same Drive folder. Both MP3 and M4A are supported. See the filename and timestamp examples in [README.md](README.md).
 
 Name the private key file `service-account.json` or keep it elsewhere. Never commit it to Git, paste it into client JavaScript, send it to another person, or expose it through Website/Build variables. Use runtime **Secrets** only.
 
@@ -167,7 +183,7 @@ Deploy:
 npm run deploy
 ```
 
-Open your website, then **Settings → Google Drive sources**. Enter folder IDs (one per line; full folder URLs work too) and click **Refresh music library**. The scan progresses page by page, including subfolders, until complete. Keep the page open during indexing. If the scan fails or you close it, refresh again; the previously completed library remains intact. Click **Library** to play a song.
+Open your website, then **Settings → Google Drive sources**. Enter folder IDs (one per line; full folder URLs work too) and click **Refresh music & lyrics**. The scan progresses page by page, including subfolders, until complete. Keep the page open during indexing. If the scan fails or you close it, refresh again; the previously completed library remains intact. Click **Library** to play a song.
 
 The database remembers the last successfully scanned folders. After your first successful scan, future changes to them should be made through Settings rather than relying on changes to the environment variable alone.
 
@@ -211,13 +227,15 @@ Confirm the destination is your new empty D1 database before running the import.
 | Drive 403/404 | Confirm Viewer sharing to the key's client_email, correct folder ID, and shared-drive policy |
 | Empty library | Set DEMO_MODE=false, deploy, then refresh the configured Drive folders in Settings |
 | Scan interrupted | Start Refresh again; previous completed index stays available |
+| Missing lyrics | Ensure the music and lyric share their filename stem and immediate Drive folder, then refresh the library. |
+| Invalid lyric file | Check valid timestamp-to-string JSON or timed TXT/LRC lines, then click Reload lyrics. |
 | Audio doesn't play | Check allowed Drive permissions, browser support for the file codec, cache limit, and whether the next track finished downloading |
 | Wrangler CLI fails to start | Check Node >=22.19 and current OS permissions; test npm ci |
-| CPU or request limit exceeded | Use smaller folders or smaller lyrics uploads; check Worker Free analytics. Do not artificially bypass quotas |
+| CPU or request limit exceeded | Use smaller folders or smaller Drive lyric files; check Worker Free analytics. Do not artificially bypass quotas |
 
 Use [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/), [D1 setup](https://developers.cloudflare.com/d1/get-started/), [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/), and [Git integration](https://developers.cloudflare.com/workers/ci-cd/builds/) for authoritative service details.
 
-The Free plan currently provides 100,000 Worker requests per day with a 10 ms CPU budget per HTTP invocation. Network waits aren't CPU time. D1 free allowances are currently 5 million rows read and 100,000 rows written per day, with 500 MB maximum per database (5 GB across the account). Static JS/CSS asset requests skip the Worker; the protected index and API count toward Worker requests. The app limits a sync to 10,000 discovered audio entries, 2,000 folders and 3,000 pages, playlists to 2,000 tracks, and individual lyrics files to 256 KiB. The browser cache remains 256 MiB per tab. These design limits help keep use appropriate for a personal library; they do not guarantee every workload fits in free CPU/database quotas.
+The Free plan currently provides 100,000 Worker requests per day with a 10 ms CPU budget per HTTP invocation. Network waits aren't CPU time. D1 free allowances are currently 5 million rows read and 100,000 rows written per day, with 500 MB maximum per database (5 GB across the account). Static JS/CSS asset requests skip the Worker; the protected index and API count toward Worker requests. The app limits a sync to 10,000 discovered audio entries, 20,000 lyric files, 2,000 folders and 3,000 pages, playlists to 2,000 tracks, and individual lyrics files to 256 KiB. The browser cache remains 256 MiB per tab. These design limits help keep use appropriate for a personal library; they do not guarantee every workload fits in free CPU/database quotas.
 
 Remote Google Drive and production Cloudflare limits were not tested here because account access was not supplied. Local D1 migration and Wrangler dry-run bundle verification succeeded; the live local preview was blocked by the environment. The code was tested with a D1-compatible SQLite adapter and mocked Drive responses.
 

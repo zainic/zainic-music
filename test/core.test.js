@@ -101,8 +101,8 @@ test('API relays audio; next track is fetched once; metadata persists; no server
   assert.equal(c.report().tracks.length,2);
   c.clear();assert.equal(c.report().tracks.length,0);
   const invalid=await fetch(url+'/api/audio/not-indexed');assert.equal(invalid.status,404);
-  const lines=await call('lyrics/one','PUT',{text:'{"00:01":"hello"}',format:'json'});
-  assert.deepEqual(await call('lyrics/one'),lines);
+  const lines=await call('lyrics/one');assert.equal(lines.length,6);
+  assert.equal((await fetch(url+'/api/lyrics/one',{method:'PUT',headers:{'Content-Type':'application/json'},body:'{}'})).status,405);
   const p=await call('playlists','POST',{name:'Test'});await call('playlists/'+p.id,'PUT',{tracks:['one','two']});assert.deepEqual(await call('playlists/'+p.id),['one','two']);
   await call('favorites','POST',{id:'two',favorite:true});assert.equal((await call('library')).tracks.find(t=>t.id==='two').favorite,1);
   assert.deepEqual(await readdir(old),['readme.txt']);
@@ -121,4 +121,50 @@ test('relay aborts upstream after client disconnect',async()=>{
   const reader=res.body.getReader();await reader.read();controller.abort();await wait(()=>upstream.aborted);
   assert.ok((await readdir(dir)).every(f=>f.startsWith('zainic.sqlite')));
  }finally{if(server){server.closeAllConnections();await new Promise(r=>server.close(r))}await rm(dir,{recursive:true,force:true})}
+});
+
+test('Filename parsing handles the user’s em dash, spacing, uppercase extensions and same-folder matching',async()=>{
+ const {classifyDrivePage,matchLyrics,filenameParts}=await import('../src/drive-files.js');
+ const f=(id,name)=>({id,name,mimeType:'application/octet-stream',size:'12'});
+ const root=classifyDrivePage([f('a','The Weeknd — Gone.mp3'),f('b','The Weeknd  — Gone.JSON'),f('c','Alan Walker — Alone.mp3'),f('d','Coldplay — Viva la Vida.mp3'),f('e','C418 — Sweden.M4A'),f('f','C418 — Sweden.txt'),f('g','Untagged.mp3')],'root');
+ const other=classifyDrivePage([f('x','Alan Walker — Alone.json')],'other');
+ const matches=matchLyrics(root.tracks,[...root.lyricFiles,...other.lyricFiles]);
+ assert.deepEqual(matches.map(t=>[t.artist,t.title,t.mime,t.lyricFile?.id]),[
+  ['The Weeknd','Gone','audio/mpeg','b'],
+  ['Alan Walker','Alone','audio/mpeg',undefined],
+  ['Coldplay','Viva la Vida','audio/mpeg',undefined],
+  ['C418','Sweden','audio/mp4','f'],
+  ['Unknown artist','Untagged','audio/mpeg',undefined]
+ ]);
+ assert.equal(filenameParts('Artist - Title — Remix.m4a').title,'Title — Remix');
+ assert.equal(filenameParts('Beyonce\u0301 — Song.mp3').stemKey,filenameParts('Beyoncé – Song.JSON').stemKey);
+});
+test('Self-hosted Drive listing and lyrics API use sidecars without storing the lyric text',async()=>{
+ const dir=await mkdtemp(join(process.cwd(),'.test-zm-'));let server;
+ const fetcher=async(url)=>{
+  const u=new URL(url);
+  if(u.hostname==='oauth2.googleapis.com')return Response.json({access_token:'test',expires_in:3600});
+  if(u.searchParams.get('alt')==='media')return new Response('{"0":"Sample"}');
+  if(u.searchParams.get('pageToken'))return Response.json({files:[{id:'lyric',name:'Artist  — Title.json',mimeType:'application/json'}]});
+  return Response.json({nextPageToken:'next',files:[{id:'song',name:'Artist — Title.m4a',mimeType:'application/octet-stream',size:'4'}]});
+ };
+ try{
+  const source=new DriveSource({GOOGLE_REFRESH_TOKEN:'x',GOOGLE_CLIENT_ID:'x',GOOGLE_CLIENT_SECRET:'x'},fetcher);
+  const {server:s,db}=await createApp({DATA_DIR:dir,DEMO_MODE:'false',DRIVE_FOLDER_IDS:'root'},source);server=s;
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  const url='http://127.0.0.1:'+server.address().port;
+  const library=await (await fetch(url+'/api/library')).json();
+  assert.equal(library.tracks[0].hasLyrics,1);assert.equal(library.tracks[0].title,'Title');
+  assert.equal(library.tracks[0].mime,'audio/mp4');
+  assert.deepEqual(await (await fetch(url+'/api/lyrics/song')).json(),[{time:0,text:'Sample'}]);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM lyrics").get().n,0);
+  assert.equal(db.prepare("SELECT file_id FROM drive_lyrics WHERE track_id='song'").get().file_id,'lyric');
+ }finally{if(server)await new Promise(r=>server.close(r));await rm(dir,{recursive:true,force:true})}
+});
+test('M4A and MP3 browser Blob cache retains correct MIME types',async()=>{
+ const seen=[];
+ const c=new LocalAudioCache({fetcher:async()=>new Response(new Uint8Array(12)),createURL:blob=>{seen.push(blob.type);return 'blob:test-'+seen.length},revokeURL:()=>{}});
+ const a=t('mp3'),b={...t('m4a'),mime:'audio/mp4'};
+ c.retain(a,b);await c.ensure(a);await c.ensure(b);
+ assert.deepEqual(seen,['audio/mpeg','audio/mp4']);c.clear();
 });

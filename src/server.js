@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {timingSafeEqual} from 'node:crypto';
 import {openDB,indexTracks,getTrack} from './db.js';
 import {DriveSource,DemoSource,demoLyrics} from './drive.js';
-import {parseLyrics} from './lyrics.js';
+import {readDriveLyrics} from './lyrics.js';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const json=(res,data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data))};
@@ -33,7 +33,7 @@ export async function createApp(env=process.env,overrideSource){
   const url=new URL(req.url,'http://localhost');const p=url.pathname,m=req.method;
   if(!['GET','HEAD'].includes(m)&&req.headers['sec-fetch-site']==='cross-site')throw fail('Cross-site request rejected',403);
   if(!['GET','HEAD'].includes(m)&&!String(req.headers['content-type']||'').startsWith('application/json'))throw fail('Expected application/json',415);
-  if(p==='/api/library'&&m==='GET')return json(res,{demo,tracks:db.prepare('SELECT t.*, EXISTS(SELECT 1 FROM lyrics l WHERE l.track_id=t.id) AS hasLyrics, EXISTS(SELECT 1 FROM favorites f WHERE f.track_id=t.id) AS favorite FROM tracks t WHERE available=1 ORDER BY artist,title').all(),playlists:db.prepare('SELECT * FROM playlists ORDER BY name').all()});
+  if(p==='/api/library'&&m==='GET')return json(res,{demo,tracks:db.prepare('SELECT t.*, CASE WHEN t.folder=\'demo\' THEN EXISTS(SELECT 1 FROM lyrics l WHERE l.track_id=t.id) ELSE EXISTS(SELECT 1 FROM drive_lyrics l WHERE l.track_id=t.id) END AS hasLyrics, EXISTS(SELECT 1 FROM favorites f WHERE f.track_id=t.id) AS favorite FROM tracks t WHERE available=1 ORDER BY artist,title').all(),playlists:db.prepare('SELECT * FROM playlists ORDER BY name').all()});
   if(p==='/api/admin'&&m==='GET')return json(res,{demo,folders:getFolders(),audioStorage:"browser"});
   if(p==='/api/admin/sync'&&m==='POST'){const b=await body(req);const folders=b.folders??getFolders();if(!Array.isArray(folders)||folders.length>100||folders.some(f=>typeof f!=='string'||!/^[\w-]+$/.test(f)))throw fail('Enter valid folder IDs');let count;try{count=await sync(folders)}catch(e){throw fail(e.message,e.status||502)}db.prepare('INSERT INTO config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run('folders',JSON.stringify(folders));return json(res,{count})}
   // Relay authorized Drive bytes directly to the browser, with backpressure.
@@ -57,7 +57,18 @@ export async function createApp(env=process.env,overrideSource){
    } finally {res.removeListener('close',abort);}
    return;
   }
-  const lyric=p.match(/^\/api\/lyrics\/([^/]+)$/);if(lyric){const id=track(decodeURIComponent(lyric[1])).id;if(m==='GET')return json(res,JSON.parse(db.prepare('SELECT body FROM lyrics WHERE track_id=?').get(id)?.body||'[]'));if(m==='PUT'){const b=await body(req);if(typeof b.text!=='string')throw fail('Expected lyrics text');let lines;try{lines=parseLyrics(b.text,b.format)}catch(e){throw fail(e.message)}db.prepare('INSERT INTO lyrics(track_id,body) VALUES(?,?) ON CONFLICT(track_id) DO UPDATE SET body=excluded.body').run(id,JSON.stringify(lines));return json(res,lines)}if(m==='DELETE'){db.prepare('DELETE FROM lyrics WHERE track_id=?').run(id);return json(res,{ok:true})}}
+  const lyric=p.match(/^\/api\/lyrics\/([^/]+)$/);
+  if(lyric){
+   if(m!=='GET')throw fail('Lyrics are managed in Google Drive',405);
+   const t=track(decodeURIComponent(lyric[1]));
+   if(demo)return json(res,JSON.parse(db.prepare('SELECT body FROM lyrics WHERE track_id=?').get(t.id)?.body||'[]'));
+   const sidecar=db.prepare('SELECT file_id,format FROM drive_lyrics WHERE track_id=?').get(t.id);
+   if(!sidecar)return json(res,[]);
+   try{
+    const response=await source.downloadLyrics(sidecar.file_id,AbortSignal.timeout(60000));
+    return json(res,await readDriveLyrics(response,sidecar.format));
+   }catch(e){throw fail(e.status?e.message:'Unable to load lyrics from Google Drive. Refresh the library and try again.',e.status||502)}
+  }
   if(p==='/api/favorites'&&m==='POST'){const b=await body(req);const id=track(b.id).id;if(b.favorite)db.prepare('INSERT OR IGNORE INTO favorites VALUES(?)').run(id);else db.prepare('DELETE FROM favorites WHERE track_id=?').run(id);return json(res,{ok:true})}
   if(p==='/api/playlists'&&m==='POST'){const b=await body(req);if(typeof b.name!=='string'||!b.name.trim()||b.name.length>100)throw fail('Enter a playlist name');const r=db.prepare('INSERT INTO playlists(name) VALUES(?)').run(b.name.trim());return json(res,{id:Number(r.lastInsertRowid),name:b.name.trim()},201)}
   const playlist=p.match(/^\/api\/playlists\/(\d+)$/);if(playlist){const id=Number(playlist[1]);if(!db.prepare('SELECT id FROM playlists WHERE id=?').get(id))throw fail('Playlist not found',404);if(m==='GET')return json(res,db.prepare('SELECT pt.track_id AS id FROM playlist_tracks pt JOIN tracks t ON t.id=pt.track_id WHERE pt.playlist_id=? AND t.available=1 ORDER BY pt.position').all(id).map(x=>x.id));if(m==='PUT'){const b=await body(req);if(!Array.isArray(b.tracks)||b.tracks.length>10000)throw fail('Invalid playlist');b.tracks.forEach(track);db.exec('BEGIN');try{db.prepare('DELETE FROM playlist_tracks WHERE playlist_id=?').run(id);const ins=db.prepare('INSERT INTO playlist_tracks VALUES(?,?,?)');b.tracks.forEach((t,i)=>ins.run(id,t,i));db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}return json(res,{ok:true})}if(m==='DELETE'){db.prepare('DELETE FROM playlists WHERE id=?').run(id);return json(res,{ok:true})}}
