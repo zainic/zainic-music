@@ -12,7 +12,7 @@
     "binding": "DB",
     "database_name": "zainic-music-db",
     // Replace with the ID returned by "npx wrangler d1 create zainic-music-db".
-    "database_id": "00000000-0000-0000-0000-000000000000",
+    "database_id": "a4718714-061f-47fb-ae3a-eb5bcb32b9dd",
     "migrations_dir": "migrations"
   }],
   "vars": {
