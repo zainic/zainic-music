@@ -186,3 +186,18 @@ main{min-width:0;padding:25px clamp(18px,2.4vw,38px) 32px;width:100%;max-width:1
  .controls{gap:11px}
  .songactions button{width:22px;min-width:22px}
 }
+
+/* v2.2.3 — the complete playback list stays in place. */
+.song.current{
+ background:linear-gradient(90deg,#5cf5f51c 0%,#5cf5f50d 50%,#151d2b 100%);
+ box-shadow:inset 3px 0 var(--cyan),inset 0 1px #5cf5f52e,inset 0 -1px #5cf5f52e;
+ scroll-margin-top:18px;
+}
+.song.current:hover{background:linear-gradient(90deg,#5cf5f525,#182432)}
+.song.current .songname,.song.current .number{color:var(--cyan)}
+.song.current .art{border-color:#5cf5f5;box-shadow:0 0 14px #5cf5f51c}
+.song.current .songstatus.active{color:var(--cyan);font-weight:700}
+.song.current .songstatus.loading{color:#f9de7c}
+.song.current .songstatus.error{color:#ff8abb}
+.song.earlier:not(:hover) .songartist{color:#7b8aa3}
+.songstatus.earlier{color:#8392aa}
