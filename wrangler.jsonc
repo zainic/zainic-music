@@ -16,7 +16,7 @@
     "migrations_dir": "migrations"
   }],
   "vars": {
-    "DEMO_MODE": "true",
+    "DEMO_MODE": "false",
     "APP_USER": "zainic",
     "DRIVE_FOLDER_IDS": ""
   }
