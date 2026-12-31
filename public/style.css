@@ -201,3 +201,76 @@ main{min-width:0;padding:25px clamp(18px,2.4vw,38px) 32px;width:100%;max-width:1
 .song.current .songstatus.error{color:#ff8abb}
 .song.earlier:not(:hover) .songartist{color:#7b8aa3}
 .songstatus.earlier{color:#8392aa}
+
+/* v2.2.4 — sculpted navigation controls and matching brand favicon. */
+.sidebar nav{display:grid;gap:7px;padding:0;overflow:visible}
+.sidebar nav button{
+ position:relative;isolation:isolate;min-height:55px;min-width:0;
+ display:flex;align-items:center;justify-content:flex-start;gap:10px;
+ padding:7px 9px;border:1px solid transparent;border-radius:8px;
+ color:#a1aec5;background:transparent;font-weight:650;line-height:1.2;
+ transition:background .17s,border-color .17s,color .17s,box-shadow .17s,transform .17s;
+}
+.sidebar nav button .navicon{
+ --nav-icon-cutout:#152131;
+ position:relative;isolation:isolate;flex:none;display:grid;place-items:center;
+ width:36px;height:36px;border-radius:8px;
+ color:#b4c4d8;background:linear-gradient(150deg,#202c3d,#131d2b);
+ border:1px solid #344257;box-shadow:inset 0 1px #edfaff09,0 2px 5px #0003;
+ transition:color .17s,background .17s,border-color .17s,box-shadow .17s;
+}
+.sidebar nav button .ui-icon{width:23px;height:23px}
+.sidebar nav button>span:last-child{min-width:0}
+.sidebar nav button.active{
+ color:var(--cyan);border-color:#31565d;
+ background:linear-gradient(110deg,#1b3741 0%,#14232e 70%,#111a26 100%);
+ box-shadow:inset 0 1px #b6ffff0d,0 4px 14px #0002;
+}
+.sidebar nav button.active::before{
+ left:-1px;top:9px;bottom:9px;width:3px;border-radius:3px;
+ background:#6affff;box-shadow:0 0 9px #5cf5f5a0;
+}
+.sidebar nav button.active .navicon{
+ --nav-icon-cutout:#85e9ee;
+ color:#0b2630;background:linear-gradient(145deg,#b2ffff,#64f0ed 54%,#39bed4);
+ border-color:#9efcff;box-shadow:inset 0 1px #fff9,0 0 14px #5cf5f531;
+}
+.sidebar nav button:not(.active):hover{color:#e6fcff;border-color:#354c5d;background:#182535}
+.sidebar nav button:not(.active):hover .navicon{color:var(--cyan);border-color:#4c737d;background:linear-gradient(145deg,#294550,#172b39);box-shadow:0 0 11px #5cf5f519}
+.sidebar nav button:active{transform:translateY(1px)}
+.sidebar nav button:focus-visible{outline-offset:2px}
+.sidebar .search{border-radius:8px;gap:8px;padding:9px 10px;background:#101925;border-color:#2d3b4d;box-shadow:inset 0 1px #ffffff04}
+.sidebar .search>span{color:var(--cyan)}
+.sidebar .search>span .ui-icon{width:18px;height:18px}
+.sidebar .search kbd{border-radius:4px}
+.sidebar .search:focus-within{border-color:#5cf5f58c;box-shadow:0 0 0 2px #5cf5f514}
+.sidebar .playlistlabel{margin-top:24px}
+.sidebar #newPlaylist{
+ width:32px;height:32px;min-width:32px;min-height:32px;border-radius:7px;
+ background:linear-gradient(150deg,#253346,#182333);color:#c4d5e8;border:1px solid #394c60;
+}
+.sidebar #newPlaylist:hover{border-color:#5cf5f57a;color:var(--cyan);background:#1d3744}
+.sidebar #newPlaylist .ui-icon{width:19px;height:19px}
+.sidebar .playlistnav button{border-radius:6px}
+@media(max-width:1090px) and (min-width:761px){
+ .sidebar nav button{padding:7px 7px;gap:8px}
+ .sidebar nav button .navicon{width:32px;height:32px}
+ .sidebar nav button .ui-icon{width:21px;height:21px}
+}
+@media(max-width:760px) and (min-width:581px){
+ .sidebar nav button{min-height:46px;padding:6px;gap:7px;font-size:11px}
+ .sidebar nav button .navicon{width:29px;height:29px;border-radius:6px}
+ .sidebar nav button .ui-icon{width:19px;height:19px}
+}
+@media(max-width:580px){
+ .sidebar nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;grid-column:1/-1}
+ .sidebar nav button{justify-content:center;flex-direction:column;gap:5px;padding:6px 1px 8px;min-height:65px;font-size:10px;white-space:nowrap;text-align:center}
+ .sidebar nav button .navicon{display:grid;width:29px;height:29px;border-radius:6px}
+ .sidebar nav button .ui-icon{width:19px;height:19px}
+ .sidebar nav button.active::before{left:21%;right:21%;top:auto;bottom:2px;width:auto;height:2px}
+ .sidebar .search{padding:5px 7px}
+ .sidebar .search>span .ui-icon{width:16px;height:16px}
+ .sidebar .playlistlabel{margin-top:0}
+ .sidebar #newPlaylist{width:25px;height:25px;min-width:25px;min-height:25px}
+ .sidebar #newPlaylist .ui-icon{width:15px;height:15px}
+}
