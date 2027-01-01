@@ -1,5 +1,6 @@
 import {DriveClient,validId} from './drive.js';
 import {readDriveLyrics} from '../src/lyrics.js';
+import {writeEnabled,startUpload,musicChunk,uploadStatus,cancelUpload,saveLyrics} from './music-write.js';
 import {getFolders,startScan,scanStep,stmt,first,all,run} from './sync.js';
 
 const enc=new TextEncoder();
@@ -72,12 +73,19 @@ export function createWorker({driveFactory=env=>new DriveClient(env)}={}) {
         const playlists=after?[]:await all(db,'SELECT id,name FROM playlists ORDER BY name');
         return json({demo,clientDemo:demo,tracks,playlists,nextCursor:more?tracks.at(-1).id:null});
       }
-      if(p==='/api/admin'&&m==='GET')return json({demo,folders:await getFolders(db,env),audioStorage:'browser',runtime:'cloudflare'});
+      if(p==='/api/admin'&&m==='GET')return json({demo,folders:await getFolders(db,env),audioStorage:'browser',runtime:'cloudflare',writeEnabled:writeEnabled(env,demo)});
       if(p==='/api/admin/sync'&&m==='POST'){
         const b=await readJSON(request);
         if(demo)return json({done:true,count:4});
         if(b.runId)return json(await scanStep(db,driveFactory(env),b,request.signal));
         return json(await startScan(db,b.folders??await getFolders(db,env)));
+      }
+      if(p==='/api/music/uploads'&&m==='POST')return json(await startUpload(db,driveFactory(env),env,demo,await readJSON(request),request.signal),201);
+      const upload=p.match(/^\/api\/music\/uploads\/([a-f0-9-]+)$/i);
+      if(upload){
+        if(m==='PUT')return json(await musicChunk(db,driveFactory(env),env,demo,upload[1],request));
+        if(m==='POST'){await readJSON(request);return json(await uploadStatus(db,driveFactory(env),env,demo,upload[1],request.signal))}
+        if(m==='DELETE'){await readJSON(request);return json(await cancelUpload(db,env,demo,upload[1]))}
       }
       const audio=p.match(/^\/api\/audio\/([^/]+)$/);
       if(audio&&m==='GET'){
@@ -92,7 +100,12 @@ export function createWorker({driveFactory=env=>new DriveClient(env)}={}) {
       }
       const lyric=p.match(/^\/api\/lyrics\/([^/]+)$/);
       if(lyric){
-        if(m!=='GET')throw fail('Lyrics are managed in Google Drive',405);
+        if(m==='PUT'){
+          if(demo)throw fail('Demo lyrics are read-only',405);
+          const t=await lookup(db,decodeURIComponent(lyric[1]),demo);
+          return json(await saveLyrics(db,driveFactory(env),env,demo,t,await readJSON(request),request.signal));
+        }
+        if(m!=='GET')throw fail('Method not allowed',405);
         const t=await lookup(db,decodeURIComponent(lyric[1]),demo);
         if(demo)return json(JSON.parse((await first(db,'SELECT body FROM lyrics WHERE track_id=?',t.id))?.body||'[]'));
         const sidecar=await first(db,'SELECT file_id,format FROM drive_lyrics WHERE track_id=?',t.id);
