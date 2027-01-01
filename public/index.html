@@ -61,6 +61,10 @@
   <circle cx="18" cy="12" r="2.4" fill="currentColor" stroke="none"/>
   <circle cx="8.5" cy="18.5" r="2.4" fill="currentColor" stroke="none"/>
  </symbol>
+ <symbol id="icon-nav-artists" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="7" r="3.5"/><path d="M3 20v-2a6 6 0 0 1 12 0v2H3m14-16a3.5 3.5 0 0 1 0 7m1 3a5 5 0 0 1 3 4v2"/></symbol>
+ <symbol id="icon-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></symbol>
+ <symbol id="icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 5 5 5M4 20l1-5L16 4a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L9 19z"/></symbol>
+ <symbol id="icon-pip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="12" width="9" height="8" rx="1.2" fill="currentColor" stroke="none"/><path d="m7 8 3 3m0-3v3H7"/></symbol>
 </svg>
 <div class="shell">
  <aside class="sidebar">
@@ -69,6 +73,7 @@
   <nav aria-label="Music navigation">
    <button type="button" data-page="player" class="active" aria-current="page"><span class="navicon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-nav-player"/></svg></span><span>Now playing</span></button>
    <button type="button" data-page="library"><span class="navicon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-nav-library"/></svg></span><span>Library</span></button>
+   <button type="button" data-page="artists"><span class="navicon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-nav-artists"/></svg></span><span>Artists</span></button>
    <button type="button" data-page="liked"><span class="navicon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-nav-liked"/></svg></span><span>Liked songs</span></button>
    <button type="button" data-page="admin"><span class="navicon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-nav-settings"/></svg></span><span>Settings</span></button>
   </nav>
@@ -81,7 +86,7 @@
   </div>
  </aside>
  <main>
-  <header class="pagehead" id="pageHeader" hidden><div><h1 id="heading">Library</h1><p id="subtitle">Choose a track to start listening.</p></div></header>
+  <header class="pagehead" id="pageHeader" hidden><div><h1 id="heading">Library</h1><p id="subtitle">Choose a track to start listening.</p></div><button id="uploadMusic" class="primary" hidden><svg class="ui-icon" aria-hidden="true"><use href="#icon-upload"/></svg><span>Upload music</span></button></header>
   <section id="stage" class="stage" aria-label="Now playing">
    <div class="panel visualpanel">
     <div class="visual" id="visual">
@@ -103,13 +108,16 @@
     </div>
    </div>
    <div class="panel lyricpanel">
-    <div class="panelhead"><div class="lyrichead"><h2>Lyrics</h2><span class="tag" id="lyricStatus">NOT LOADED</span></div><div class="actions"><button id="fullLyrics" class="iconbutton" title="Fullscreen lyrics" aria-label="Fullscreen lyrics"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-fullscreen"/></svg></button></div></div>
+    <div class="panelhead"><div class="lyrichead"><h2>Lyrics</h2><span class="tag" id="lyricStatus">NOT LOADED</span></div><div class="actions"><button id="editLyrics" class="iconbutton" title="Edit lyrics" aria-label="Edit lyrics" disabled><svg class="ui-icon" aria-hidden="true"><use href="#icon-edit"/></svg></button><button id="popLyrics" class="iconbutton" title="Floating lyrics" aria-label="Floating lyrics"><svg class="ui-icon" aria-hidden="true"><use href="#icon-pip"/></svg></button><button id="fullLyrics" class="iconbutton" title="Fullscreen lyrics" aria-label="Fullscreen lyrics"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-fullscreen"/></svg></button></div></div>
     <div id="lyrics" class="lyrics" aria-live="off"><p class="empty">Select a track to see its lyrics.</p></div>
     <div class="lyricfoot"><button id="followLyrics" class="textbutton" aria-pressed="true" title="Toggle auto-scroll"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-follow"/></svg><span>Follow lyrics</span></button><button id="reloadLyrics" class="textbutton" disabled><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-refresh"/></svg><span>Reload lyrics</span></button></div>
    </div>
   </section>
+  <section id="artistsPage" class="artistsPage" hidden><div class="sectionhead"><h2>All artists</h2><span id="artistCount" class="count">0 artists</span></div><div id="artistGrid" class="artist-grid"></div></section>
   <section id="collection" class="collection">
-   <div class="sectionhead"><div><div class="listheading"><h2 id="listTitle">Play queue</h2><span id="listCount" class="count">0 tracks</span></div><p id="listDesc">Select any track to play. Drag a handle to reorder.</p></div><div class="actions">
+   <div class="sectionhead"><div><div class="listheading"><h2 id="listTitle">Play queue</h2><span id="listCount" class="count">0 tracks</span></div><p id="listDesc">Select any track to play. Drag a handle to reorder.</p></div><div class="actions collection-actions">
+    <button id="backArtists" class="secondary" hidden>← Artists</button>
+    <label id="sortWrap" class="sort-wrap" hidden><span>Sort</span><select id="librarySort" aria-label="Sort tracks"><option value="artist-asc">Artist A–Z</option><option value="artist-desc">Artist Z–A</option><option value="title-asc">Title A–Z</option><option value="title-desc">Title Z–A</option><option value="newest">Recently modified</option><option value="oldest">Oldest modified</option><option value="size-desc">Largest files</option><option value="size-asc">Smallest files</option><option value="lyrics">Lyrics first</option><option value="format">File format</option></select></label>
     <button id="clearQueue" class="textbutton" title="Clear queue except the selected track" hidden>Clear</button>
     <button id="deletePlaylist" class="textbutton danger" hidden><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-trash"/></svg><span>Delete playlist</span></button>
     <button id="playAll" class="primary" hidden><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-play"/></svg><span>Play all</span></button>
@@ -121,7 +129,7 @@
   <section id="admin" class="admin" hidden>
    <div class="panel adminpanel">
     <div class="sectionhead"><h2>Google Drive sources</h2><span class="tag" id="adminMode">DEMO</span></div>
-    <p>Put each song and its matching JSON, TXT or LRC file in the same folder. Share folders with the read-only service account.</p>
+    <p>Put each song and its matching lyric file in the same folder. New lyric edits are saved as JSON. Uploading requires write-enabled Drive credentials.</p>
     <label for="folders">Folder links or IDs</label><textarea id="folders" rows="5" placeholder="https://drive.google.com/drive/folders/…"></textarea>
     <button id="sync" class="primary"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-refresh"/></svg><span>Refresh music &amp; lyrics</span></button><p id="syncStatus" role="status"></p>
    </div>
@@ -142,6 +150,30 @@
 </footer>
 <audio id="audio" preload="metadata"></audio><div id="toast" role="status" hidden></div>
 <dialog id="playlistDialog"><form id="playlistForm"><h2>Create playlist</h2><label for="playlistName">Name</label><input id="playlistName" maxlength="100" required placeholder="Night drive"><div class="dialogactions"><button type="button" id="cancelPlaylist">Cancel</button><button class="primary" type="submit">Create</button></div></form></dialog>
-<dialog id="addDialog"><h2>Add to playlist</h2><div id="addOptions"></div><button id="closeAdd" class="secondary">Cancel</button></dialog>
+<dialog id="addDialog"><h2>Track options</h2><div id="addOptions"></div><button id="closeAdd" class="secondary">Cancel</button></dialog>
+<dialog id="uploadDialog" class="workspace-dialog"><form id="uploadForm">
+ <div class="dialog-heading"><div><h2>Upload music</h2><p>Save audio and optional lyrics directly to Google Drive.</p></div><button type="button" id="closeUpload" class="iconbutton" aria-label="Close upload">✕</button></div>
+ <label for="uploadAudio">Music file · MP3 or M4A (up to 100 MiB)</label><input id="uploadAudio" type="file" accept=".mp3,.m4a,audio/mpeg,audio/mp4" required>
+ <div class="form-grid"><div><label for="uploadArtist">Artist</label><input id="uploadArtist" required maxlength="110" placeholder="Artist"></div><div><label for="uploadTitle">Title</label><input id="uploadTitle" required maxlength="110" placeholder="Song title"></div></div>
+ <label for="uploadFolder">Google Drive folder</label><select id="uploadFolder" required></select>
+ <label for="uploadLyric">Lyrics (optional) · LRC, JSON or TXT</label><input type="file" id="uploadLyric" accept=".lrc,.json,.txt">
+ <p class="form-hint">No lyric file? The player uses instrumental / no-lyrics mode. Uploaded lyrics are converted to JSON.</p>
+ <progress id="uploadProgress" max="100" value="0"></progress><p id="uploadStatus" class="form-status" role="status"></p>
+ <div class="dialogactions"><button type="button" class="secondary" id="cancelUpload">Cancel</button><button class="primary" type="submit" id="submitUpload">Upload to Drive</button></div>
+ </form></dialog>
+<dialog id="lyricEditor" class="workspace-dialog"><form id="lyricForm">
+ <div class="dialog-heading"><div><h2>Edit lyrics</h2><p id="editTrackName"></p></div><button type="button" id="closeEditor" class="iconbutton" aria-label="Close lyric editor">✕</button></div>
+ <label for="replaceLyrics">Import or replace from LRC / JSON / TXT</label><input type="file" id="replaceLyrics" accept=".lrc,.json,.txt">
+ <label for="editFormat">Editing format</label><select id="editFormat"><option value="json">JSON timestamps</option><option value="lrc">Timed LRC</option><option value="txt">Timed TXT</option></select>
+ <label for="editText">Timed lyrics</label><textarea id="editText" rows="12" spellcheck="false" placeholder='{"0":"First line","12.5":"Next line"}'></textarea>
+ <p class="form-hint">Use seconds or mm:ss.sss timestamps. All saved files use JSON, even when imported from LRC.</p>
+ <p id="editStatus" role="status" class="form-status"></p>
+ <div class="dialogactions"><button id="cancelEditor" type="button" class="secondary">Cancel</button><button id="saveLyrics" class="primary" type="submit">Save JSON to Drive</button></div>
+ </form></dialog>
+<section id="floatingLyrics" class="floating-lyrics" aria-label="Floating lyrics" hidden>
+ <div id="floatingHeader" class="floating-header"><div><strong id="floatingTitle">Lyrics</strong><small id="floatingArtist"></small></div><button id="closeFloating" type="button" class="iconbutton" aria-label="Close floating lyrics">✕</button></div>
+ <div class="floating-lines"><p id="floatingPrevious" class="floating-neighbor"></p><p id="floatingCurrent" class="floating-current">Select a track</p><p id="floatingNext" class="floating-neighbor"></p></div>
+ <div class="floating-controls"><time id="floatingTime">0:00</time><button id="floatingPlay" type="button" class="secondary">Play</button><button id="floatingNextTrack" type="button" class="secondary">Next</button></div>
+</section>
 </body>
 </html>

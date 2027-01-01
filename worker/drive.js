@@ -15,13 +15,14 @@ export class DriveClient {
   constructor(env, fetcher=(...args)=>fetch(...args), cache=tokenCache) {
     this.env=env; this.fetcher=fetcher; this.cache=cache;
   }
-  async accessToken(force=false) {
+  async accessToken(force=false,write=false) {
     const env=this.env;
     const credential=env.GOOGLE_REFRESH_TOKEN || env.GOOGLE_SERVICE_ACCOUNT_JSON;
+    const scope='https://www.googleapis.com/auth/drive'+(write?'':'.readonly');
     if(!credential)throw Error('Configure GOOGLE_SERVICE_ACCOUNT_JSON or OAuth secrets in the Worker');
     // Cache only completed tokens; never share an in-flight fetch between requests.
     const key=base64url(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(
-      JSON.stringify([credential,env.GOOGLE_CLIENT_ID||'',env.GOOGLE_CLIENT_SECRET||''])
+      JSON.stringify([credential,env.GOOGLE_CLIENT_ID||'',env.GOOGLE_CLIENT_SECRET||'',scope])
     ))));
     if(!force){const hit=this.cache.get(key);if(hit&&hit.expires>Date.now()+60000)return hit.token}
     let params;
@@ -36,7 +37,7 @@ export class DriveClient {
       try {keyMaterial=await crypto.subtle.importKey('pkcs8',unpem(account.private_key),{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign'])}catch{throw Error('Invalid service account private key')}
       const now=Math.floor(Date.now()/1000);
       const unsigned=json64({alg:'RS256',typ:'JWT'})+'.'+json64({
-        iss:account.client_email,scope:'https://www.googleapis.com/auth/drive.readonly',aud:TOKEN_URL,iat:now,exp:now+3600
+        iss:account.client_email,scope,aud:TOKEN_URL,iat:now,exp:now+3600
       });
       const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',keyMaterial,encoder.encode(unsigned));
       params={grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:unsigned+'.'+base64url(new Uint8Array(signature))};
@@ -49,11 +50,11 @@ export class DriveClient {
     this.cache.set(key,{token:data.access_token,expires:Date.now()+Number(data.expires_in||3600)*1000});
     return data.access_token;
   }
-  async request(path, params={}, signal) {
+  async request(path, params={}, signal,write=false) {
     const url=new URL(API+path);
     for(const [k,v] of Object.entries(params))if(v!==undefined&&v!==null&&v!=='')url.searchParams.set(k,String(v));
     for(let attempt=0;attempt<2;attempt++) {
-      const token=await this.accessToken(attempt>0);
+      const token=await this.accessToken(attempt>0,write);
       const r=await this.fetcher(url.toString(),{
         headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',signal
       });
@@ -63,11 +64,11 @@ export class DriveClient {
     }
     throw Error('Google Drive authentication failed');
   }
-  async listPage(folder,pageToken,signal) {
+  async listPage(folder,pageToken,signal,pageSize=50) {
     if(!validId(folder))throw Error('Invalid folder ID');
     const r=await this.request('files',{
       q:"'"+folder+"' in parents and trashed = false",
-      fields:'nextPageToken,files(id,name,mimeType,size,modifiedTime)',pageSize:50,pageToken,
+      fields:'nextPageToken,files(id,name,mimeType,size,modifiedTime)',pageSize,pageToken,
       supportsAllDrives:true,includeItemsFromAllDrives:true
     },signal);
     const data=await r.json();
@@ -77,4 +78,58 @@ export class DriveClient {
     if(!validId(id))throw Error('Invalid track ID');
     return this.request('files/'+encodeURIComponent(id),{alt:'media',supportsAllDrives:true},signal);
   }
+  async metadata(id,signal){
+    if(!validId(id))throw Error('Invalid Drive file ID');
+    return (await this.request('files/'+encodeURIComponent(id),{supportsAllDrives:true,fields:'id,name,mimeType,size,modifiedTime,parents,trashed,driveId,capabilities(canAddChildren,canEdit)'},signal,true)).json();
+  }
+  async siblings(folder,stemKey,signal){
+    const tracks=[],lyrics=[];let cursor=null,pages=0;
+    do{
+      if(++pages>32)throw Error('Folder has too many files for safe upload; use a smaller configured folder');
+      const page=await this.listPage(folder,cursor,signal,1000);
+      tracks.push(...page.tracks.filter(t=>t.stemKey===stemKey));
+      lyrics.push(...page.lyricFiles.filter(t=>t.stemKey===stemKey));cursor=page.pageToken;
+    }while(cursor);
+    return {tracks,lyrics};
+  }
+  async beginUpload({name,folder,mime,size,id},signal){
+    if(!validId(folder)||(id&&!validId(id)))throw Error('Invalid Drive target');
+    const url=new URL('https://www.googleapis.com/upload/drive/v3/files'+(id?'/'+encodeURIComponent(id):''));
+    url.searchParams.set('uploadType','resumable');url.searchParams.set('supportsAllDrives','true');
+    url.searchParams.set('fields','id,name,mimeType,size,modifiedTime,parents');
+    const meta={name,mimeType:mime,...(!id?{parents:[folder]}:{})};
+    const r=await this.fetcher(url.toString(),{method:id?'PATCH':'POST',headers:{
+      Authorization:'Bearer '+await this.accessToken(false,true),'Content-Type':'application/json; charset=UTF-8',
+      'X-Upload-Content-Type':mime,'X-Upload-Content-Length':String(size)
+    },body:JSON.stringify(meta),cache:'no-store',redirect:'manual',signal});
+    if(!r.ok){await r.body?.cancel();throw Error('Drive refused the upload ('+r.status+'). Check write scope, folder permissions and storage quota.')}
+    const location=r.headers.get('Location');await r.body?.cancel();
+    return this.uploadURL(location);
+  }
+  uploadURL(value){
+    let u;try{u=new URL(value)}catch{throw Error('Invalid Drive upload session')}
+    if(u.protocol!=='https:'||u.hostname!=='www.googleapis.com'||u.port||u.username||u.password||!u.pathname.startsWith('/upload/drive/v3/files')||!u.searchParams.has('upload_id'))throw Error('Invalid Drive upload session');
+    return u.toString();
+  }
+  async putChunk(location,bytes,offset,total,mime,signal){
+    const body=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
+    const r=await this.fetcher(this.uploadURL(location),{method:'PUT',headers:{
+      Authorization:'Bearer '+await this.accessToken(false,true),'Content-Type':mime,
+      'Content-Range':body.byteLength?'bytes '+offset+'-'+(offset+body.byteLength-1)+'/'+total:'bytes */'+total
+    },body,cache:'no-store',redirect:'manual',signal});
+    if(r.status===308){
+      const range=r.headers.get('Range'),match=range?.match(/^bytes=0-(\d+)$/);await r.body?.cancel();
+      return {offset:match?Number(match[1])+1:0,done:false};
+    }
+    if(!r.ok){await r.body?.cancel();throw Error('Drive upload failed ('+r.status+'). Check permissions and quota or retry.')}
+    return {offset:total,done:true,file:await r.json()};
+  }
+  async saveJSON({name,folder,text,id},signal){
+    const bytes=encoder.encode(text),mime='application/json';
+    const location=await this.beginUpload({name,folder,mime,size:bytes.length,id},signal);
+    const result=await this.putChunk(location,bytes,0,bytes.length,mime,signal);
+    if(!result.done||!validId(result.file?.id))throw Error('Drive did not confirm the JSON write');
+    return result.file;
+  }
+
 }
