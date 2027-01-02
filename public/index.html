@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
- <meta name="theme-color" content="#080a12"><title>Zainic-Music</title>
+ <meta name="theme-color" content="#080a12"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Zainic Music"><link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><title>Zainic-Music</title>
  <link rel="icon" href="/favicon.ico?v=2.2.4" sizes="16x16 32x32 48x48" type="image/x-icon">
  <link rel="icon" href="/favicon-32x32.png?v=2.2.4" sizes="32x32" type="image/png">
  <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2.2.4" sizes="180x180">
@@ -70,6 +70,7 @@
  <aside class="sidebar">
   <button class="brand" id="home" aria-label="Zainic Music, now playing"><img class="brand-logo" src="/zainic-logo.webp" alt="" width="2048" height="682" decoding="async"></button>
   <label class="search"><span aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-search"/></svg></span><input id="search" placeholder="Find a track…" autocomplete="off" aria-label="Search music"><kbd>/</kbd></label>
+  <button id="mobileSettings" type="button" class="iconbutton mobile-settings" aria-label="Settings"><svg class="ui-icon" aria-hidden="true"><use href="#icon-nav-settings"/></svg></button>
   <nav aria-label="Music navigation">
    <button type="button" data-page="player" class="active" aria-current="page"><span class="navicon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-nav-player"/></svg></span><span>Now playing</span></button>
    <button type="button" data-page="library"><span class="navicon" aria-hidden="true"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-nav-library"/></svg></span><span>Library</span></button>
@@ -127,6 +128,12 @@
    <div id="trackList"></div>
   </section>
   <section id="admin" class="admin" hidden>
+   <div class="panel adminpanel mobile-app-panel"><h2>App &amp; playback</h2><p id="installStatus" role="status">Install Zainic-Music on your device.</p><button id="installApp" type="button" class="primary">Install Zainic-Music</button>
+    <label class="mobile-toggle"><input id="batterySaver" type="checkbox"><span><strong>Battery saver</strong><small>Reduce visualization frame rate while playing.</small></span></label>
+    <label class="mobile-toggle"><input id="backgroundAudio" type="checkbox"><span><strong>Background-friendly audio</strong><small>Use native browser audio instead of the reactive audio engine. Changes take effect after reopening the app.</small></span></label>
+    <label class="mobile-volume" for="mobileVolume">App volume</label><div class="mobile-volume-row"><input id="mobileVolume" type="range" min="0" max="1" step=".01" value=".75" aria-label="App volume"><button id="mobileMute" type="button" class="secondary">Mute</button></div>
+    <p id="backgroundStatus"></p>
+   </div>
    <div class="panel adminpanel">
     <div class="sectionhead"><h2>Google Drive sources</h2><span class="tag" id="adminMode">DEMO</span></div>
     <p>Put each song and its matching lyric file in the same folder. New lyric edits are saved as JSON. Uploading requires write-enabled Drive credentials.</p>
@@ -148,7 +155,19 @@
  </div>
  <div class="rightcontrols" role="group" aria-label="Volume and queue"><button id="mute" class="iconbutton" title="Mute" aria-label="Mute" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-volume-high"/></svg></button><input id="volume" type="range" min="0" max="1" step="0.01" value="0.75" aria-label="Volume"><button id="queueButton" class="iconbutton" title="Show queue" aria-label="Show queue"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-queue"/></svg></button></div>
 </footer>
-<audio id="audio" preload="metadata"></audio><div id="toast" role="status" hidden></div>
+<nav class="mobile-nav" aria-label="Mobile music navigation">
+ <button type="button" data-page="library"><svg class="ui-icon" aria-hidden="true"><use href="#icon-nav-library"/></svg><span>Library</span></button>
+ <button type="button" data-page="artists"><svg class="ui-icon" aria-hidden="true"><use href="#icon-nav-artists"/></svg><span>Artists</span></button>
+ <button type="button" data-page="player" class="active" aria-current="page"><svg class="ui-icon" aria-hidden="true"><use href="#icon-nav-player"/></svg><span>Playing</span></button>
+ <button type="button" data-page="queue"><svg class="ui-icon" aria-hidden="true"><use href="#icon-queue"/></svg><span>Queue</span></button>
+ <button type="button" data-page="liked"><svg class="ui-icon" aria-hidden="true"><use href="#icon-nav-liked"/></svg><span>Liked</span></button>
+</nav>
+<audio id="audio" preload="metadata" playsinline></audio><div id="toast" role="status" hidden></div>
+<dialog id="installDialog" class="workspace-dialog"><div class="dialog-heading"><div><h2>Install Zainic-Music</h2><p>Add it to your home screen.</p></div><button id="closeInstall" type="button" class="iconbutton" aria-label="Close installation guide">✕</button></div>
+ <div id="installIOS" hidden><p>Open this website in Safari, tap Share, select <strong>Add to Home Screen</strong>, then tap Add.</p></div>
+ <div id="installAndroid" hidden><p>Open this website in Chrome, tap the three-dot menu, then select <strong>Install app</strong> or Add to Home screen.</p></div>
+ <div id="installDesktop" hidden><p>In Chrome or Edge, look for the install icon in the address bar or choose Install app in the browser menu.</p></div>
+ <p>Sign in with the same Zainic-Music username and password if prompted.</p></dialog>
 <dialog id="playlistDialog"><form id="playlistForm"><h2>Create playlist</h2><label for="playlistName">Name</label><input id="playlistName" maxlength="100" required placeholder="Night drive"><div class="dialogactions"><button type="button" id="cancelPlaylist">Cancel</button><button class="primary" type="submit">Create</button></div></form></dialog>
 <dialog id="addDialog"><h2>Track options</h2><div id="addOptions"></div><button id="closeAdd" class="secondary">Cancel</button></dialog>
 <dialog id="uploadDialog" class="workspace-dialog"><form id="uploadForm">

@@ -329,3 +329,114 @@ main{min-width:0;padding:25px clamp(18px,2.4vw,38px) 32px;width:100%;max-width:1
  .floating-lyrics{right:12px;padding:9px 11px}.floating-lines{min-height:95px}
 }
 @media(max-width:355px){.sidebar nav button{font-size:8.5px}.form-grid{grid-template-columns:1fr;gap:0}}
+
+/* v2.4.0 — installable mobile player. Desktop retains the existing layout. */
+.mobile-nav,.mobile-settings{display:none}
+.mobile-app-panel .mobile-toggle{display:flex;align-items:flex-start;gap:12px;margin:20px 0 0;color:var(--text);cursor:pointer}
+.mobile-toggle input{width:21px;height:21px;flex:none;margin:0;accent-color:var(--cyan)}
+.mobile-toggle strong,.mobile-toggle small{display:block}
+.mobile-toggle strong{font-size:13px}
+.mobile-toggle small{font-size:12px;color:var(--muted);line-height:1.5;margin-top:4px}
+.mobile-app-panel .mobile-volume{display:block;margin-top:18px}
+.mobile-volume-row{display:flex;align-items:center;gap:12px;margin-top:8px}
+.mobile-volume-row input{flex:1;min-width:0;accent-color:var(--cyan)}
+.mobile-volume-row button{min-width:80px;min-height:40px}
+#installDialog p{margin:12px 0;line-height:1.6}
+@media(max-width:760px){
+ :root{--mobile-nav:65px;--player:70px;--mobile-safe:env(safe-area-inset-bottom,0px)}
+ body[data-page="player"]{--player:105px}
+ .shell{display:block;padding-bottom:calc(var(--player) + var(--mobile-nav) + var(--mobile-safe) + 10px)}
+ .sidebar{position:static;height:auto;overflow:visible;display:grid;grid-template-columns:minmax(0,132px) minmax(0,1fr) 44px;gap:8px;align-items:center;padding:calc(12px + env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right)) 9px max(12px,env(safe-area-inset-left));border:0;border-bottom:1px solid #273343;background:#0c0f19}
+ .sidebar .brand{width:100%;min-width:0;max-width:132px;margin:0;justify-self:start}
+ .sidebar .search{width:100%;max-width:none;min-width:0;height:44px;margin:0;justify-self:stretch;padding:6px 9px}
+ .sidebar .search input{font-size:16px}
+ .sidebar .search kbd,.sidebar nav,.sidebar .drivecard{display:none}
+ .sidebar .mobile-settings{display:grid;place-items:center;width:44px;height:44px;background:#151e2c;border:1px solid #33445a;border-radius:9px;color:#9daec4}
+ .sidebar .mobile-settings .ui-icon{width:22px;height:22px}
+ body[data-page="admin"] .mobile-settings{color:var(--cyan);border-color:#5cf5f54d}
+ .sidebar .playlistlabel{grid-column:1;margin:0;padding:0 3px;height:44px;gap:6px;min-width:0}
+ .sidebar #newPlaylist{min-width:44px;width:44px;min-height:44px;height:44px}
+ .sidebar .playlistnav{grid-column:2/-1;display:flex;align-items:center;gap:6px;margin:0;height:44px;min-width:0;overflow-x:auto;scrollbar-width:none}
+ .sidebar .playlistnav button{width:auto;min-height:40px;white-space:nowrap;flex:none;padding:7px 10px;background:#141c29;border:1px solid #2b3749;border-radius:7px}
+ body[data-page="player"] .playlistlabel,body[data-page="player"] .playlistnav,body[data-page="queue"] .playlistlabel,body[data-page="queue"] .playlistnav{display:none}
+ main{padding:14px max(12px,env(safe-area-inset-right)) 18px max(12px,env(safe-area-inset-left))}
+ .stage{grid-template-columns:minmax(0,1fr);gap:12px;--viz-height:clamp(190px,55vw,320px)}
+ .visualpanel,.lyricpanel{border-radius:13px;overflow:hidden}
+ .trackinfo{min-height:88px;height:auto;padding:12px 13px;gap:11px}
+ .tracktext{min-width:0}.tracktext h2{font-size:clamp(19px,5.3vw,25px)}
+ .tracktext p{font-size:13px}.tracklabel{font-size:9px}
+ .largeart{width:55px;height:55px;border-radius:8px}
+ .heart,.lyricpanel .iconbutton,.viztools .iconbutton{min-width:44px;min-height:44px;width:44px;height:44px}
+ .lyricpanel{height:clamp(225px,36dvh,370px)}
+ .panelhead{padding:10px 12px}.panelhead .actions{gap:2px}
+ .lyrichead{gap:6px}.lyrichead .tag{font-size:8px;padding:4px}.panelhead h2{font-size:16px}
+ .lyrics{padding:6px 12px}.lyric{font-size:17px}.lyric.active{font-size:21px}
+ .lyricfoot{padding:5px 9px}.lyricfoot button{min-height:40px}
+ body[data-page="player"] #collection{display:none}
+ .collection{margin-top:5px}
+ .pagehead{min-height:auto;margin:2px 0 17px;gap:8px}
+ .pagehead h1{font-size:29px;letter-spacing:-1px}
+ .pagehead p{font-size:12px;margin-top:4px}
+ .pagehead #uploadMusic{min-height:44px;flex-shrink:0}
+ .sectionhead{flex-wrap:wrap;gap:8px}
+ .sectionhead h2{font-size:19px}.sectionhead p{font-size:12px}
+ .collection-actions{flex-wrap:wrap;justify-content:flex-end}
+ .collection-actions button,.sort-wrap select{min-height:40px}
+ .tablehead,.song{grid-template-columns:33px minmax(0,1fr) auto;gap:6px;padding:0 5px}
+ .tablehead span:nth-child(3),.songstatus{display:none}
+ .tablehead span:last-child{text-align:right}
+ .song{min-height:62px}.songmain{gap:9px;min-height:60px}
+ .songmain .art{width:42px;height:42px;border-radius:6px}
+ .songname{font-size:13px}.songartist{font-size:11px}
+ .songindex .number{display:none}
+ body[data-page="queue"] .songindex .handle{width:36px;height:48px;min-width:36px;touch-action:none}
+ .songindex .handle .ui-icon{width:23px;height:23px}
+ .songactions{gap:0}
+ .songactions button{width:40px;min-width:40px;height:44px}
+ .songactions .ui-icon{width:20px;height:20px}
+ .song.current{background:linear-gradient(90deg,#19343c,#151e2c);box-shadow:inset 3px 0 var(--cyan)}
+ .artist-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .artist-card{min-height:82px}
+ .player{bottom:calc(var(--mobile-nav) + var(--mobile-safe));height:var(--player);display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr;align-items:center;gap:6px;padding:8px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left));background:linear-gradient(180deg,#172131,#101724);border-top:1px solid #36495d;backdrop-filter:blur(16px);z-index:6}
+ .player .mini{grid-column:1;grid-row:1;min-width:0;width:100%;padding:0;gap:9px}
+ .player .miniart{width:45px;height:45px}
+ .player .minitext{gap:3px;min-width:0}.player .minitext strong{font-size:13px}.player .minitext span{font-size:11px}.player .minitext .playstatus{font-size:8px}
+ .minitext strong,.minitext span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .player .transport{grid-column:2;grid-row:1;width:auto;max-width:none}
+ .player .controls{gap:8px;height:50px}
+ .player .controls button{min-width:44px;width:44px;height:44px}
+ .player .controls .play{width:48px;height:48px}
+ .player .controls .play .ui-icon{width:27px;height:27px}
+ .player .controls #shuffle,.player .controls #prev,.player .controls #repeat,.player .seekline,.player .rightcontrols{display:none}
+ body[data-page="player"] .player{grid-template-columns:1fr;grid-template-rows:1fr}
+ body[data-page="player"] .player .mini{display:none}
+ body[data-page="player"] .player .transport{grid-column:1;width:100%;max-width:540px;justify-self:center}
+ body[data-page="player"] .player .controls{gap:clamp(9px,5vw,25px);height:54px}
+ body[data-page="player"] .player .controls #shuffle,body[data-page="player"] .player .controls #prev,body[data-page="player"] .player .controls #repeat{display:grid}
+ body[data-page="player"] .player .controls .play{width:54px;height:54px}
+ body[data-page="player"] .player .seekline{display:flex;margin-top:5px}
+ .mobile-nav{position:fixed;z-index:7;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:calc(var(--mobile-nav) + var(--mobile-safe));padding:4px max(8px,env(safe-area-inset-right)) calc(5px + var(--mobile-safe)) max(8px,env(safe-area-inset-left));background:#0b101a;border-top:1px solid #2b384b}
+ .mobile-nav button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;color:#9baac0;font-size:10px;font-weight:650;border-radius:8px}
+ .mobile-nav button .ui-icon{width:24px;height:24px}
+ .mobile-nav button.active{color:var(--cyan);background:#203b444f}
+ .mobile-nav button.active:before{content:"";position:absolute;top:0;left:34%;right:34%;height:2px;border-radius:2px;background:var(--cyan);box-shadow:0 0 10px #5cf5f577}
+ .admin{grid-template-columns:1fr}
+ .adminpanel{padding:17px;border-radius:11px}
+ .admin textarea,.workspace-dialog input:not([type="file"]),.workspace-dialog select,.workspace-dialog textarea,dialog input{font-size:16px}
+ .workspace-dialog{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)}
+ #toast{bottom:calc(var(--player) + var(--mobile-nav) + var(--mobile-safe) + 10px);right:12px;left:12px;max-width:none}
+ .floating-lyrics:not(.native-pip){bottom:calc(var(--player) + var(--mobile-nav) + var(--mobile-safe) + 12px)}
+ .moretracks{min-height:44px}
+}
+@media(max-width:355px){
+ .sidebar{grid-template-columns:minmax(0,104px) minmax(0,1fr) 44px;gap:5px}
+ .songactions button{width:35px;min-width:35px}
+ .songmain .art{width:36px;height:36px}
+ .panelhead .actions .iconbutton{width:40px;min-width:40px}
+ .trackinfo{padding:9px}
+ .controls{gap:7px}
+}
+
+@media(max-width:760px){body[data-page="queue"] .song{grid-template-columns:36px minmax(0,1fr) auto;grid-template-rows:auto auto;row-gap:0;padding-block:5px}body[data-page="queue"] .songindex,body[data-page="queue"] .songactions{grid-row:1/3}body[data-page="queue"] .songmain{grid-column:2;grid-row:1;min-height:43px}body[data-page="queue"] .songstatus{display:block;grid-column:2;grid-row:2;font-size:10px;padding:0 0 3px 51px;justify-self:start;max-width:100%}body[data-page="queue"] .songactions{grid-column:3}body[data-page="queue"] .songindex{grid-column:1}}
+
+@media(max-width:760px){.trackinfo{touch-action:pan-y}.trackinfo .heart{touch-action:manipulation}}

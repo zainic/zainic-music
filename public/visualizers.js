@@ -118,7 +118,7 @@ function spectrogram(c,w,h,t,f,buffer){
  for(let i=0;i<8;i++)line(c,w*.055+i*w*.89/8,h*.15,w*.055+i*w*.89/8,h*.84,'#a6d6ec2b');
  c.fillStyle='#c4e3f1';c.font='9px monospace';c.fillText('HIGH',w*.06,h*.13);c.fillText('LOW',w*.06,h*.88);c.fillText('LIVE →',w*.85,h*.88);
 }
-export function createVisualizer({canvas,mode,isPlaying,getAnalyser,onBands=()=>{}}){
+export function createVisualizer({canvas,mode,isPlaying,getAnalyser,batterySaver=()=>false,onBands=()=>{}}){
  const c=canvas.getContext('2d');if(!c)return {destroy(){}};
  const buffer=document.createElement('canvas');buffer.width=256;buffer.height=100;
  const peaks=new Float32Array(72);let freq,wav,analyser,raf,last=0,time=0,frames=0,prevMode='';
@@ -126,10 +126,10 @@ export function createVisualizer({canvas,mode,isPlaying,getAnalyser,onBands=()=>
  function frame(now){
   raf=requestAnimationFrame(frame);
   if(!canvas.clientWidth||!canvas.clientHeight||document.hidden){last=now;return}
-  const playing=isPlaying(),reduced=motion.matches,interval=reduced?100:playing?1000/45:1000/24;
+  const playing=isPlaying(),reduced=motion.matches,interval=reduced?100:batterySaver()?1000/15:playing?1000/45:1000/24;
   if(now-last<interval)return;
   const dt=last?Math.min((now-last)/1000,.1):0;last=now;time+=dt*(reduced?.18:playing?1:.35);
-  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,1.75);
+  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,batterySaver()?1:1.75);
   const pw=Math.round(w*dpr),ph=Math.round(h*dpr);
   if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph}
   c.setTransform(dpr,0,0,dpr,0,0);
